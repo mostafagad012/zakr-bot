@@ -934,6 +934,9 @@ run_tests() {
   if [[ ! -d tests ]]; then
     die "مجلد tests غير موجود — فكّ zakr-bot-tests.zip داخل مجلد المشروع أولًا"
   fi
+  # pytest في requirements-dev.txt لا requirements.txt (حاجيات تشغيل فقط)
+  "$VENV_PY" -m pip install --quiet -r requirements-dev.txt \
+    || die "فشل تثبيت حاجيات الاختبار — جرّب: $VENV_PY -m pip install -r requirements-dev.txt"
   "$VENV_PY" -m pytest -q
 }
 

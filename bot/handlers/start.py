@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from aiogram import F, Router
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import select
@@ -89,19 +89,26 @@ HELP_TEXT = (
     "🔍 <b>بحث</b> — اكتب أي كلمة في الشات وهتبحث لوحدها في الأسماء "
     "والوصف والوسوم وداخل نصوص الـ PDF\n"
     "📤 <b>رفع ملف</b> — ارفع ملفًا لمادة، وبعد موافقة المشرف يظهر للجميع\n"
+    "🆕 <b>أحدث الملفات</b> — آخر ما أُضيف للمكتبة\n"
     "🗂️ <b>موادي</b> — عدّل أي ملف رفعته (عنوان/وصف/وسوم/فئة/رابط) أو احذفه\n"
     "🧑‍🏫 <b>اشرح لي</b> — شرح أي موضوع بأسلوبك ومستواك\n"
     "📄 <b>اشرح PDF/مادتي</b> — أرسل ملفًا (أو اختر من مكتبتك) فأحلّله، "
     "تختار نمط الشرح والتفصيل واللغة، وتكتب برومبتك الحر — "
     "<b>ورموزه تُحفظ حرفيًا</b>\n"
     "📝 <b>تلخيص ذكي</b> — أرسل PDF أو نصًا وخُذ ملخصًا على مقاسك\n"
+    "📝 <b>تلخيص PDF</b> — أرسل ملف PDF وخُذ ملخص أهم نقاطه\n"
     "🧠 <b>كويزات</b> — امتحانات بأزرار مع نتيجة وتحليل مستواك\n"
+    "📝 <b>امتحان</b> — امتحان مولّد بأسئلة ونتيجة وتحليل\n"
     "🌐 <b>ترجمة</b> — ترجم أي نص للعربية أو الإنجليزية\n"
-    "👤 <b>حسابي</b> — مستواك وتخصيص أسلوب الشرح\n\n"
+    "👤 <b>حسابي</b> — مستواك وتخصيص أسلوب الشرح\n"
+    "🎯 <b>تحليلي</b> — دقّتك ونقاط ضعفك وآخر امتحاناتك\n"
+    "ℹ️ <b>حول البوت</b> — المزايا وإحصائيات المكتبة وحالة النظام\n\n"
     f"{texts.DIVIDER}\n"
     "🎛️ <b>كل شيء بالأزرار</b> — مش محتاج تحفظ أوامر. "
     "لو ضيّعت، اضغط «📋 القائمة».\n"
-    "لإلغاء أي خطوة جارية: زر «رجوع» أو «إلغاء» في نفس الرسالة."
+    "الأوامر المتاحة: /start القائمة الرئيسية · /help المساعدة · "
+    "/about حول البوت · /cancel إلغاء الخطوة الجارية\n"
+    "لإلغاء أي خطوة جارية: /cancel أو زر «رجوع» أو «إلغاء» في نفس الرسالة."
 )
 
 
@@ -115,6 +122,25 @@ async def cmd_start(message: Message, db_user: User, db_session, state: FSMConte
         f"{texts.header('home')}\nاختر قسمًا للبدء:"
     )
     await message.answer(text, reply_markup=main_menu(db_user), parse_mode="HTML")
+
+
+@router.message(Command("help"))
+async def cmd_help(message: Message) -> None:
+    await message.answer(HELP_TEXT, parse_mode="HTML")
+
+
+@router.message(Command("cancel"))
+async def cmd_cancel(message: Message, db_user: User, state: FSMContext) -> None:
+    """إلغاء عام: يمسح أي تدفّق FSM جارٍ ويرجع للقائمة الرئيسية.
+
+    مسجّل في راوتر `start` (أول راوتر) فيسبق معالجات التدفّقات التي
+    كانت تقبل «/cancel» نصيًا كلٌّ على حدة.
+    """
+    current = await state.get_state()
+    await state.clear()
+    text = "✅ تم إلغاء الخطوة الجارية." if current else "لا توجد خطوة جارية لإلغائها."
+    await message.answer(
+        f"{text}\nاختر قسمًا:", reply_markup=main_menu(db_user), parse_mode="HTML")
 
 
 @router.callback_query(F.data == "menu:main")

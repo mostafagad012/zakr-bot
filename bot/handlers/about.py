@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from aiogram import F, Router
+from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
@@ -65,6 +66,7 @@ def about_markup() -> InlineKeyboardBuilder:
     return builder
 
 
+@router.message(Command("about"))
 async def cmd_about(message: Message, db_session) -> None:
     stats = await files_service.library_stats(db_session)
     await message.answer(about_text(stats), reply_markup=about_markup().as_markup(), parse_mode="HTML")

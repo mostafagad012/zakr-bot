@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from aiogram import F
-from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -39,7 +38,7 @@ async def cb_menu(callback: CallbackQuery, db_user: User, db_session) -> None:
     await callback.answer()
 
 
-@router.callback_query(Command is None and F.data == "ai:help")
+@router.callback_query(F.data == "ai:help")
 async def cb_help(callback: CallbackQuery, db_user: User) -> None:
     await cb_priority(callback, db_user)
 

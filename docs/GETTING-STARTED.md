@@ -20,7 +20,7 @@
 ## ١) ⚡ الطريقة الأسرع: أمر واحد
 
 ```bash
-unzip zakr-bot.zip -d zakr-bot
+git clone https://github.com/mostafagad012/zakr-bot.git
 cd zakr-bot
 > ⚡ **أسرع طريق:** `python main.py` — أمر واحد يثبّت كل حاجة ويشغّل البوت،
 > ويشتغل على أي منصّة (Wispbyte/Railway/VPS/أندرويد) **بلا صلاحيات مدير**.
@@ -41,7 +41,7 @@ python main.py
 | `bash setup.sh` | تثبيت كامل بخطوات مرئية (يكمّل الناقص فقط، **لا يلمس `.env` موجود**) |
 | `bash setup.sh --start` | تثبيت + تشغيل فوري |
 | `bash setup.sh --check` | فحص البيئة بلا تثبيت |
-| `bash setup.sh --test` | تثبيت + الاختبارات (٦١٦) |
+| `bash setup.sh --test` | تثبيت + الاختبارات (من الأرشيف المنفصل) |
 | `bash setup.sh --docker` | بناء وتشغيل عبر دوكر |
 | `bash setup.sh --systemd` | خدمة تبقى شغّالة ٢٤ ساعة |
 | `bash setup.sh --ocr-only` | حزم قراءة الملفات المصوّرة فقط |
@@ -60,7 +60,7 @@ ZAKR_BOT_TOKEN=... ZAKR_OWNER_ID=... ZAKR_STORAGE_CHANNEL=... bash setup.sh --st
 ## ١-ب) أو الخطوات اليدوية (لو مش عايز السكربت)
 
 ```bash
-unzip zakr-bot.zip -d zakr-bot
+git clone https://github.com/mostafagad012/zakr-bot.git
 cd zakr-bot
 
 python3 -m venv .venv
@@ -251,7 +251,7 @@ journalctl -u zakr-bot -f        # تتابع
 | `systemctl status zakr-bot` | حالته على السيرفر |
 | `journalctl -u zakr-bot -f` | سجلّه الحيّ |
 | `docker logs -f zakr-bot` | سجلّه على دوكر |
-| `python -m pytest -q` | يجرّب المشروع كله (٥٨٣ اختبارًا) |
+| `python -m pytest -q` | يجرّب المشروع كله (يحتاج `tests/` من الأرشيف المنفصل) |
 
 > 📌 **الأمر الوحيد جوه تيليجرام** اللي محتاج تحفظه هو `/start`. الباقي كله
 > أزرار — بما فيه `/admin` اللي بيقابله زر «🛠️ لوحة الإدارة».

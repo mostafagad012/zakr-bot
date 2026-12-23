@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from aiogram import F, Router
-from aiogram.filters import CommandObject
+from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.types import FSInputFile, CallbackQuery, InlineKeyboardButton, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -94,6 +94,7 @@ def admin_menu() -> InlineKeyboardBuilder:
     return builder
 
 
+@router.message(Command("admin"))
 async def cmd_admin(message: Message, db_user: User) -> None:
     if not _staff(db_user):
         await _deny(message, "🔒 هذه الأوامر للمشرفين والأدمن فقط.")
@@ -350,6 +351,7 @@ async def on_subject_name(message: Message, db_user: User, db_session, state: FS
                          parse_mode="HTML")
 
 
+@router.message(Command("subject_off"))
 async def cmd_subject_off(message: Message, command: CommandObject, db_user: User, db_session) -> None:
     if not _staff(db_user):
         await _deny(message, "🔒 للمشرفين فقط.")
@@ -477,6 +479,7 @@ async def cb_ban(callback: CallbackQuery, db_user: User, db_session) -> None:
     await callback.message.edit_text("✅ تم تحديث حالة المستخدم.")
 
 
+@router.message(Command("promote"))
 async def cmd_promote(message: Message, command: CommandObject, db_user: User, db_session) -> None:
     """/promote @username moderator|admin|student — للمالك والأدمن."""
     if not _admin(db_user):
@@ -503,6 +506,7 @@ async def cmd_promote(message: Message, command: CommandObject, db_user: User, d
     await message.answer(f"✅ {escape(target.display_name)} أصبح {role_label(role_name)}", parse_mode="HTML")
 
 
+@router.message(Command("demote"))
 async def cmd_demote(message: Message, command: CommandObject, db_user: User, db_session) -> None:
     """/demote @username — ينزل المستخدم إلى طالب."""
     if not _admin(db_user):

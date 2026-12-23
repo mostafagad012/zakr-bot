@@ -13,6 +13,7 @@ from aiogram.exceptions import TelegramBadRequest, TelegramUnauthorizedError
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import BotCommand, BotCommandScopeChat
 
 from .config import settings
 from .database import dispose_engine, ensure_schema, init_engine
@@ -48,6 +49,37 @@ ROUTER_ORDER = [
     library.router,   # معالجات التنقّل العامة
     search_handler.router,  # أخيرًا: النص الحر = بحث تلقائي
 ]
+
+
+# قائمة أوامر تيليجرام (زر «/»): العامة للجميع، وأوامر الإدارة تُعرض
+# في محادثة المالك فقط (نطاق chat) حتى لا تظهر للطلاب. بقية المشرفين
+# والأدمن يقدرون كتابة الأوامر يدويًا — الصلاحية تُفحص داخل كل معالج.
+PUBLIC_COMMANDS = [
+    BotCommand(command="start", description="القائمة الرئيسية"),
+    BotCommand(command="help", description="المساعدة — طريقة الاستخدام"),
+    BotCommand(command="about", description="حول البوت والمزايا والإحصائيات"),
+    BotCommand(command="cancel", description="إلغاء الخطوة الجارية"),
+]
+OWNER_COMMANDS = PUBLIC_COMMANDS + [
+    BotCommand(command="admin", description="لوحة الإدارة"),
+    BotCommand(command="ai", description="إعدادات الذكاء الاصطناعي"),
+    BotCommand(command="promote", description="ترقية مستخدم: /promote @user moderator"),
+    BotCommand(command="demote", description="إنزال مستخدم لطالب: /demote @user"),
+    BotCommand(command="subject_off", description="تفعيل/إيقاف مادة: /subject_off 12"),
+]
+
+
+async def _set_bot_commands(bot: Bot) -> None:
+    """يسجّل قائمة الأوامر عند تيليجرام — فشلها لا يمنع إقلاع البوت."""
+    try:
+        await bot.set_my_commands(PUBLIC_COMMANDS)
+        if settings.owner_id:
+            await bot.set_my_commands(
+                OWNER_COMMANDS,
+                scope=BotCommandScopeChat(chat_id=settings.owner_id),
+            )
+    except Exception as exc:  # noqa: BLE001 — قائمة الأوامر تجميلية لا حاسمة
+        log.warning("تعذّر تسجيل قائمة الأوامر عند تيليجرام: %s", type(exc).__name__)
 
 
 def build_bot() -> Bot:
@@ -436,6 +468,7 @@ async def main() -> int:
                       type(exc).__name__)
             return 1
         log.info("البوت @%s يعمل (المالك: %s)", me.username, settings.owner_id)
+        await _set_bot_commands(bot)
 
         # نُعلن الجاهزية للمنفذ الصحي (PORT) — كانت اللوحة ترى "ok" كاذبًا.
         try:
