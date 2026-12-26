@@ -149,6 +149,12 @@ def split_for_send(text: str, limit: int = SEND_LIMIT) -> list[str]:
         cut = max(window.rfind("\n\n"), window.rfind("\n"), window.rfind(" "))
         if cut < limit // 2:            # لا حدّ كلمة معقول ⇒ قطع اضطراري
             cut = limit
+            # لا تقطع داخل كيان HTML (&amp;) أو وسم (<b>) فينكسر التحليل
+            head = remaining[:cut]
+            for opener, closer in (("&", ";"), ("<", ">")):
+                if head.rfind(opener) > head.rfind(closer):
+                    cut = head.rfind(opener)
+                    break
         parts.append(remaining[:cut].rstrip())
         remaining = remaining[cut:].lstrip()
     return parts

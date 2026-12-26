@@ -152,7 +152,11 @@ def to_excel(rows: list[dict], summary: dict, dest: str | Path) -> Path:
     ]
     for row_index, row in enumerate(rows, start=2):
         for column_index, key in enumerate(keys, start=1):
-            sheet.cell(row=row_index, column=column_index, value=row.get(key, ""))
+            value = row.get(key, "")
+            # حقن صيغ Excel: عنوان يبدأ بـ= أو + أو - أو @ يتنفّذ كصيغة
+            if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+                value = "'" + value
+            sheet.cell(row=row_index, column=column_index, value=value)
 
     sheet.freeze_panes = "A2"
     sheet.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNS))}{max(2, len(rows) + 1)}"

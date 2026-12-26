@@ -34,7 +34,15 @@ def results_markup(hits, back_to: str = "menu:main") -> InlineKeyboardBuilder:
     return builder
 
 
-def format_hits(hits) -> str:
+async def _hybrid(db_session, query, **kwargs):
+    """بحث هجين (نصي + دلالي) مع تراجع آمن للنصي عند أي فشل."""
+    try:
+        return await search.hybrid_search(db_session, query, **kwargs)
+    except Exception:  # noqa: BLE001 — البحث لا يجوز أن يسقط برسالة خطأ
+        return await search.search_files(db_session, query, **kwargs)
+
+
+def format_hits(hits, query: str = "") -> str:
     lines = [texts.header("search", f"نتائج البحث ({len(hits)})")]
     for hit in hits:
         subject_name = escape(hit.file.subject.name) if hit.file.subject else "—"
@@ -43,7 +51,7 @@ def format_hits(hits) -> str:
             f"  📘 {subject_name} | 📥 {hit.file.downloads_count} تحميل"
         )
         if hit.snippet:
-            lines.append(f"  💬 <i>{escape(hit.snippet[:120])}</i>")
+            lines.append(f"  💬 <i>{search.highlight_snippet(hit.snippet[:160], search.normalize_terms(query))}</i>")
     return "\n".join(lines)[:4000]
 
 
@@ -65,13 +73,13 @@ async def on_search_query(message: Message, state: FSMContext, db_session) -> No
     if not query:
         await message.answer("لم تكتب شيئًا.")
         return
-    hits = await search.search_files(db_session, query)
+    hits = await _hybrid(db_session, query)
     if not hits:
         await message.answer(
             f"🔍 لا توجد نتائج عن «{escape(query)}».\nجرّب كلمة أقصر أو مختلفة."
         )
         return
-    await message.answer(format_hits(hits), reply_markup=results_markup(hits).as_markup(),
+    await message.answer(format_hits(hits, query), reply_markup=results_markup(hits).as_markup(),
                          parse_mode="HTML")
 
 
@@ -90,12 +98,12 @@ async def on_subject_query(message: Message, state: FSMContext, db_session) -> N
     subject_id = data.get("subject_id")
     await state.clear()
     query = (message.text or "").strip()
-    hits = await search.search_files(db_session, query, subject_id=subject_id)
+    hits = await _hybrid(db_session, query, subject_id=subject_id)
     back = f"subj:view:{subject_id}" if subject_id else "menu:main"
     if not hits:
         await message.answer(f"🔍 لا توجد نتائج عن «{escape(query)}» في هذه المادة.")
         return
-    await message.answer(format_hits(hits), reply_markup=results_markup(hits, back).as_markup(),
+    await message.answer(format_hits(hits, query), reply_markup=results_markup(hits, back).as_markup(),
                          parse_mode="HTML")
 
 
@@ -115,7 +123,7 @@ async def on_free_text(message: Message, state: FSMContext, db_session) -> None:
     query = (message.text or "").strip()
     if len(query) < MIN_FREE_QUERY or len(query) > MAX_FREE_QUERY:
         return
-    hits = await search.search_files(db_session, query)
+    hits = await _hybrid(db_session, query)
     if not hits:
         await message.answer(
             f"🔍 لا توجد نتائج عن «{escape(query)}».\n"
@@ -128,7 +136,7 @@ async def on_free_text(message: Message, state: FSMContext, db_session) -> None:
         )
         return
     await message.answer(
-        format_hits(hits),
+        format_hits(hits, query),
         reply_markup=results_markup(hits).as_markup(),
         parse_mode="HTML",
         disable_web_page_preview=True,

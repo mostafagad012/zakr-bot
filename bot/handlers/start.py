@@ -41,6 +41,7 @@ def main_menu(user: User | None = None) -> InlineKeyboardMarkup:
         [
             # إدارة المواد: كل ما رفعه المستخدم — يعدّله أو يحذفه
             InlineKeyboardButton(text="🗂️ موادي (تعديل/حذف)", callback_data="own:list"),
+            InlineKeyboardButton(text="⭐ محفوظاتي", callback_data="bm:list:0"),
         ],
         [
             InlineKeyboardButton(text="🧠 كويزات", callback_data="quiz:list:0"),
@@ -90,8 +91,11 @@ HELP_TEXT = (
     "والوصف والوسوم وداخل نصوص الـ PDF\n"
     "📤 <b>رفع ملف</b> — ارفع ملفًا لمادة، وبعد موافقة المشرف يظهر للجميع\n"
     "🆕 <b>أحدث الملفات</b> — آخر ما أُضيف للمكتبة\n"
+    "⭐ <b>محفوظاتي</b> — احفظ أي ملف من شاشته وارجع له بضغطة\n"
     "🗂️ <b>موادي</b> — عدّل أي ملف رفعته (عنوان/وصف/وسوم/فئة/رابط) أو احذفه\n"
     "🧑‍🏫 <b>اشرح لي</b> — شرح أي موضوع بأسلوبك ومستواك\n"
+    "❓ <b>اسأل عن المحاضرة</b> — من شاشة أي ملف في المكتبة: إجابة من نصها "
+    "مع رقم المقتطف، واعتراف صريح لو النقطة مش موجودة فيها\n"
     "📄 <b>اشرح PDF/مادتي</b> — أرسل ملفًا (أو اختر من مكتبتك) فأحلّله، "
     "تختار نمط الشرح والتفصيل واللغة، وتكتب برومبتك الحر — "
     "<b>ورموزه تُحفظ حرفيًا</b>\n"
@@ -107,7 +111,7 @@ HELP_TEXT = (
     "🎛️ <b>كل شيء بالأزرار</b> — مش محتاج تحفظ أوامر. "
     "لو ضيّعت، اضغط «📋 القائمة».\n"
     "الأوامر المتاحة: /start القائمة الرئيسية · /help المساعدة · "
-    "/about حول البوت · /cancel إلغاء الخطوة الجارية\n"
+    "/about حول البوت · /stats تحليلي · /cancel إلغاء الخطوة الجارية\n"
     "لإلغاء أي خطوة جارية: /cancel أو زر «رجوع» أو «إلغاء» في نفس الرسالة."
 )
 
@@ -117,7 +121,7 @@ async def cmd_start(message: Message, db_user: User, db_session, state: FSMConte
     await state.clear()
     welcome = await get_setting(db_session, "welcome_message")
     text = (
-        f"👋 <b>{welcome or 'أهلًا بك في ذاكر - مساعدك الدراسى'}</b>\n\n"
+        f"👋 <b>{escape(welcome or 'أهلًا بك في ذاكر - مساعدك الدراسى')}</b>\n\n"
         f"🎓 مرحبًا <b>{escape(db_user.display_name)}</b>\n"
         f"{texts.header('home')}\nاختر قسمًا للبدء:"
     )

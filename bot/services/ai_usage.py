@@ -198,6 +198,6 @@ async def stats(session: AsyncSession, hours: int = 24) -> dict:
 
 async def prune(session: AsyncSession, keep_days: int = 60) -> int:
     """يحذف الصفوف القديمة — الجدول ينمو بلا حد وإلا أثقل القاعدة."""
-    cutoff = utcnow() - timedelta(days=max(1, keep_days))
+    cutoff = utcnow() - timedelta(days=max(0, keep_days))
     result = await session.execute(delete(AiUsage).where(AiUsage.created_at < cutoff))
     return int(result.rowcount or 0)

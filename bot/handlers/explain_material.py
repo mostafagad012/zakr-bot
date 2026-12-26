@@ -138,7 +138,7 @@ async def cb_use_library_file(callback: CallbackQuery, db_user: User, db_session
     """يستخدم ملفًا مفهرسًا من المكتبة: نصّه المستخرج جاهز بلا تنزيل."""
     file_id = int(callback.data.split(":")[-1])
     item = await files_service.get_file(db_session, file_id)
-    if item is None:
+    if not files_service.can_view_file(item, db_user):
         await callback.answer("الملف غير موجود", show_alert=True)
         return
 
@@ -306,7 +306,7 @@ async def _options_kb(db_session, state: FSMContext, kind: str):
 async def _options_body(db_session, state: FSMContext, kind: str) -> str:
     data = await state.get_data()
     cfg = data.get(_KEY, _defaults())
-    title = cfg.get("title") or "مادة"
+    title = data.get(f"{_KEY}_title") or cfg.get("title") or "مادة"
     mode = material.MODES.get(cfg.get("mode", ""), "—")
     depth = material.DEPTHS.get(cfg.get("depth", ""), "—")
     lang = material.LANGUAGES.get(cfg.get("language", ""), "—")
@@ -322,7 +322,7 @@ async def _options_body(db_session, state: FSMContext, kind: str) -> str:
     if prompt:
         status += (f"\n<b>برومبتك المحفوظ حرفيًا:</b>\n"
                    f"<code>{escape(prompt[:400])}</code>\n"
-                   f"<i>{verbatim.verbatim_report(prompt)}</i>")
+                   f"<i>{escape(verbatim.verbatim_report(prompt))}</i>")
     else:
         status += "\n<i>لسه مفيش برومبت حر — تقدر تكتبه في الخطوة الأخيرة.</i>"
 
@@ -441,8 +441,10 @@ async def cb_go(callback: CallbackQuery, db_user: User, db_session,
                 state: FSMContext) -> None:
     data = await state.get_data()
     cfg = data.get(_KEY, _defaults())
-    text = str(cfg.get("text") or "")
-    title = str(cfg.get("title") or "")
+    # النص والعنوان يُحفظان بمفتاحين مستقلين (mat_text/mat_title) عند
+    # اختيار المادة — قراءتهما من cfg كانت تُرجع "" دائمًا وتكسر التدفق.
+    text = str(data.get(f"{_KEY}_text") or cfg.get("text") or "")
+    title = str(data.get(f"{_KEY}_title") or cfg.get("title") or "")
 
     if len(text.strip()) < material.tutor.MIN_TEXT_CHARS:
         await callback.answer("مفيش مادة محمّلة — ابدأ من الأول", show_alert=True)

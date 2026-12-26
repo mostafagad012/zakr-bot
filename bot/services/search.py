@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass
 
 from sqlalchemy import or_, select, text
+from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -103,6 +104,17 @@ def _snippet(content: str, term: str, width: int = 140) -> str:
     return ("…" if start > 0 else "") + content[start : start + width].strip() + "…"
 
 
+def highlight_snippet(snippet: str, terms: list[str]) -> str:
+    """يهرّب المقتطف ثم يغلّف كلمات البحث بـ<b> — آمن ضد حقن HTML."""
+    import html as _html
+
+    out = _html.escape(snippet or "", quote=False)
+    for term in sorted({t for t in terms if len(t) >= 2}, key=len, reverse=True):
+        pattern = re.compile(re.escape(_html.escape(term, quote=False)), re.IGNORECASE)
+        out = pattern.sub(lambda m: f"<b>{m.group(0)}</b>", out)
+    return out
+
+
 async def search_files(
     session: AsyncSession,
     query: str,
@@ -163,10 +175,17 @@ async def hybrid_search(
                 continue
             score = 1.0 / (60 + rank_position)
             entry = fused.get(file_item.id)
+            snippet = entry[1].snippet if entry else ""
+            if not snippet:
+                from .files import get_indexed_text
+
+                content = await get_indexed_text(session, file_item.id) or ""
+                terms = normalize_terms(query)
+                snippet = _snippet(content, terms[0]) if terms else content[:140].strip()
             new_hit = SearchHit(
                 file=file_item,
                 score=(entry[0] if entry else 0.0) + score,
-                snippet=entry[1].snippet if entry else _snippet("", ""),
+                snippet=snippet,
             )
             fused[file_item.id] = ((entry[0] if entry else 0.0) + score, new_hit)
 
@@ -224,10 +243,14 @@ async def _like_search(
     only_approved: bool,
     limit: int,
 ) -> list[SearchHit]:
+    # تهريب رموز LIKE: بحث بـ«%» لا يجوز أن يطابق كل شيء
+    def _like(term: str) -> str:
+        return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
     stmt = select(FileItem)
-    conds = [or_(*[FileItem.title.ilike(f"%{t}%") for t in terms])]
-    conds.append(or_(*[FileItem.description.ilike(f"%{t}%") for t in terms]))
-    conds.append(or_(*[FileItem.tags.ilike(f"%{t}%") for t in terms]))
+    conds = [or_(*[FileItem.title.ilike(_like(t), escape="\\") for t in terms])]
+    conds.append(or_(*[FileItem.description.ilike(_like(t), escape="\\") for t in terms]))
+    conds.append(or_(*[FileItem.tags.ilike(_like(t), escape="\\") for t in terms]))
     stmt = stmt.where(or_(*conds))
     files = await _load_files_stmt(session, stmt, subject_id, category_id, only_approved, limit)
     return [SearchHit(file=f, score=1.0, snippet=_snippet(f.description or f.title, terms[0])) for f in files]
@@ -253,7 +276,8 @@ async def _load_files(
     category_id: int | None,
     only_approved: bool,
 ) -> list[FileItem]:
-    stmt = select(FileItem).where(FileItem.id.in_(ids)).where(*_base_conditions(subject_id, category_id, only_approved))
+    stmt = (select(FileItem).options(selectinload(FileItem.subject), selectinload(FileItem.category), selectinload(FileItem.uploader))
+            .where(FileItem.id.in_(ids)).where(*_base_conditions(subject_id, category_id, only_approved)))
     return list(await session.scalars(stmt))
 
 
@@ -265,6 +289,7 @@ async def _load_files_stmt(
     only_approved: bool,
     limit: int,
 ) -> list[FileItem]:
+    stmt = stmt.options(selectinload(FileItem.subject), selectinload(FileItem.category), selectinload(FileItem.uploader))
     stmt = stmt.where(*_base_conditions(subject_id, category_id, only_approved))
     stmt = stmt.order_by(FileItem.is_pinned.desc(), FileItem.downloads_count.desc(), FileItem.created_at.desc())
     return list(await session.scalars(stmt.limit(limit)))
@@ -273,6 +298,7 @@ async def _load_files_stmt(
 async def recent_files(session: AsyncSession, limit: int = 10, subject_id: int | None = None) -> list[FileItem]:
     stmt = (
         select(FileItem)
+        .options(selectinload(FileItem.subject), selectinload(FileItem.category), selectinload(FileItem.uploader))
         .where(FileItem.status == FileStatus.APPROVED.value)
         .order_by(FileItem.created_at.desc())
         .limit(limit)

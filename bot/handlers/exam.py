@@ -418,9 +418,13 @@ async def _finish(callback: CallbackQuery, db_user: User, db_session,
     )
     await db_session.commit()
 
-    await callback.message.edit_text(
-        exam_service.result_text(result, outcome), parse_mode="HTML",
-    )
+    # مراجعة الأخطاء مع الشرح قد تطول — تُقسَّم بدل أن ترفضها تيليجرام
+    from .. import texts as _texts
+
+    parts = _texts.split_for_send(exam_service.result_text(result, outcome))
+    await callback.message.edit_text(parts[0], parse_mode="HTML")
+    for part in parts[1:]:
+        await callback.message.answer(part, parse_mode="HTML")
 
     builder = InlineKeyboardBuilder()
     builder.row(InlineKeyboardButton(text="🔁 امتحان تاني", callback_data="exm:menu"))

@@ -27,7 +27,8 @@ MAX_KEEP = 500          # سقف الصفوف — التدقيق ليس أرشي
 
 def is_secret(key: str) -> bool:
     """هل هذا المتغيّر سرّي (قيمته لا تُسجَّل)؟"""
-    return key.startswith("AI_API_KEY")
+    lowered = key.lower()
+    return lowered.startswith("ai_api_key") or lowered.endswith("_api_key") or "token" in lowered or "secret" in lowered
 
 
 def mask_value(key: str, value: str) -> str:

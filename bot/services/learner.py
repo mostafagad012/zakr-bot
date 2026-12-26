@@ -404,6 +404,44 @@ async def recent_attempts(
     )
 
 
+async def recent_results(
+    session: AsyncSession, user_id: int, limit: int = 5
+) -> list[dict]:
+    """آخر نتائج الامتحانات والكويزات من أحداث التعلّم.
+
+    الامتحانات المولّدة لا تنشئ QuizAttempt (تسجّل LearningEvent فقط)،
+    فقراءة «آخر الامتحانات» من QuizAttempt وحدها كانت تُظهر قائمة فارغة
+    دائمًا رغم أن المستخدم امتحن فعلًا.
+    """
+    events = list(
+        await session.scalars(
+            select(LearningEvent)
+            .where(
+                LearningEvent.user_id == user_id,
+                LearningEvent.kind.in_(("exam_finish", "quiz_finish")),
+            )
+            .order_by(LearningEvent.created_at.desc(), LearningEvent.id.desc())
+            .limit(limit)
+        )
+    )
+    results = []
+    for event in events:
+        score = total = 0
+        detail = (event.detail or "").strip()
+        if "/" in detail:
+            left, _, right = detail.partition("/")
+            if left.strip().isdigit() and right.strip().isdigit():
+                score, total = int(left), int(right)
+        results.append({
+            "topic": event.topic or "",
+            "score": score,
+            "total": total,
+            "passed": bool(event.is_correct),
+            "kind": event.kind,
+        })
+    return results
+
+
 def summary_text(profile: LearnerProfile) -> str:
     """ملخّص نصي لملف المتعلّم — يُعرض للمستخدم في «تحليلي»."""
     weak = _load_json(profile.weak_topics)
@@ -421,7 +459,9 @@ def summary_text(profile: LearnerProfile) -> str:
         lines.append(f"🔥 أيام متتالية: {profile.streak_days}")
     if weak:
         top = sorted(weak.items(), key=lambda kv: kv[1], reverse=True)[:3]
-        lines.append("⚠️ نقاط تحتاج مراجعة: " + "، ".join(t for t, _ in top))
+        import html as _html
+
+        lines.append("⚠️ نقاط تحتاج مراجعة: " + "، ".join(_html.escape(str(t)) for t, _ in top))
     if not profile.survey_done:
         lines.append("\n💡 خصّص أسلوبك من: 👤 حسابي → 🎨 أسلوب الشرح")
     return "\n".join(lines)

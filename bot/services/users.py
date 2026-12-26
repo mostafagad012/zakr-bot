@@ -97,6 +97,10 @@ async def set_role(
 
     if actor.role not in (UserRole.OWNER.value, UserRole.ADMIN.value):
         raise PermissionDenied("هذه العملية للمالك والأدمن فقط")
+    if role == UserRole.OWNER:
+        raise PermissionDenied("صلاحية المالك لا تُمنح من داخل البوت")
+    if actor.role == UserRole.ADMIN.value and target.role == UserRole.ADMIN.value:
+        raise PermissionDenied("الأدمن لا يعدّل صلاحية أدمن آخر")
 
     target.role = role.value
     session.add(
@@ -112,6 +116,8 @@ async def set_role(
 async def set_banned(
     session: AsyncSession, actor: User, target: User, banned: bool, note: str | None = None
 ) -> User:
+    if actor.role not in (UserRole.OWNER.value, UserRole.ADMIN.value):
+        raise PermissionDenied("الحظر للمالك والأدمن فقط")
     if target.role == UserRole.OWNER.value:
         raise PermissionDenied("لا يمكن حظر المالك")
     if actor.level <= target.level:

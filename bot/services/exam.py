@@ -347,7 +347,7 @@ class ExamResult:
     total: int
     score_percent: int
     passed: bool
-    wrong_details: list[tuple[str, str, str]] = field(default_factory=list)
+    wrong_details: list[tuple[str, str, str, str]] = field(default_factory=list)
 
     @property
     def grade_label(self) -> str:
@@ -384,7 +384,7 @@ def grade(questions: list[Question], answers: list[int | None],
     """
     total = len(questions)
     correct = 0
-    wrong: list[tuple[str, str, str]] = []
+    wrong: list[tuple[str, str, str, str]] = []
 
     for index, question in enumerate(questions):
         given = answers[index] if index < len(answers) else None
@@ -399,7 +399,7 @@ def grade(questions: list[Question], answers: list[int | None],
             else "لم تُجب"
         )
         right = question.options[question.correct_index]
-        wrong.append((question.text, chosen, right))
+        wrong.append((question.text, chosen, right, question.explanation or ""))
 
     percent = int(round(correct * 100 / total)) if total else 0
     return ExamResult(
@@ -421,13 +421,18 @@ def result_text(result: ExamResult, outcome=None) -> str:
         lines += ["", learner_paragraph(outcome)]
     if result.wrong_details:
         lines += ["", "❌ <b>راجع هذه النقاط</b>"]
-        for text, chosen, right in result.wrong_details[:5]:
+        for entry in result.wrong_details:
+            text, chosen, right = entry[0], entry[1], entry[2]
+            why = entry[3] if len(entry) > 3 else ""
             # نص السؤال والخيارات غير موثوق (موديل/مستخدم) ⇒ تهريب واجب
-            lines.append(
-                f"• {_short(safe(text), 90)}\n"
-                f"  إجابتك: <i>{_short(safe(chosen), 40)}</i>"
-                f" — الصح: <b>{_short(safe(right), 40)}</b>"
+            line = (
+                f"• {_short(safe(text), 160)}\n"
+                f"  إجابتك: <i>{_short(safe(chosen), 80)}</i>"
+                f" — الصح: <b>{_short(safe(right), 80)}</b>"
             )
+            if why:
+                line += f"\n  💡 ليه: {safe(_short(why, 240))}"
+            lines.append(line)
     return "\n".join(lines)
 
 

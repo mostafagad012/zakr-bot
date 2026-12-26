@@ -49,6 +49,10 @@ EDITABLE_KEYS: tuple[str, ...] = (
     "AI_TIMEOUT",
 )
 
+#: مفاتيح قرأناها من .env — لحذف ما أُزيل من الملف من البيئة أيضًا
+_MANAGED_KEYS: set[str] = set()
+
+
 def env_path(path: str | Path | None = None) -> Path:
     """مسار `.env` — قابل للتجاوز في الاختبارات."""
     return Path(path or os.environ.get("ENV_FILE_PATH") or ".env")
@@ -678,18 +682,26 @@ def _settings_from_file(path: Path):
     بالقيمة القديمة ولا تتحدّث. لذلك نُحدّث `os.environ` بقيم الملف أولًا،
     وإلا لظهر للمستخدم نجاح الكتابة وبقي البوت على الإعداد القديم.
     """
+    seen: set[str] = set()
     for line in _read_lines(path):
         stripped = line.strip()
         if not stripped or stripped.startswith("#") or "=" not in stripped:
             continue
         name, _, value = stripped.partition("=")
         name = name.strip()
+        seen.add(name)
         # الملف هو المصدر: نكتب **كل** قيمة موجودة فيه على البيئة.
         # الشرط القديم `name in os.environ` كان يترك القيم القديمة تغلب
         # (فلا يتغيّر `AI_PROVIDER` ولا تُقرأ متغيّرات الوكيل الجديد أصلًا
         # لأنه لم يكن في البيئة) — فيُحفظ التعديل ويبقى البوت على القديم.
         if name.isidentifier():
             os.environ[name] = value.strip().strip('"').strip("'")
+    # مفتاح حُذف من الملف يجب أن يموت فعلًا: بدونه يبقى في os.environ
+    # ويستمر العمل به حتى إعادة التشغيل رغم «الحذف» من اللوحة.
+    for stale in _MANAGED_KEYS - seen:
+        os.environ.pop(stale, None)
+    _MANAGED_KEYS.clear()
+    _MANAGED_KEYS.update(seen)
     return config.load_settings(path)
 
 

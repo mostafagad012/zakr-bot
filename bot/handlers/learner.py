@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from aiogram import F, Router
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -13,7 +14,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from .. import texts
 from ..models import User
 from ..services import learner
-from .helpers import back_button, profile_card_text
+from .helpers import back_button, escape, profile_card_text
 
 router = Router(name="learner")
 
@@ -258,17 +259,25 @@ async def analytics_text(db_session, user_id: int) -> str:
             "لسه مفيش بيانات عنك. جرّب امتحان أو خصّص أسلوب الشرح، "
             "وبعدها هيظهر هنا تحليل مستواك والمواضيع اللي محتاجة مراجعة."
         )
-    attempts = await learner.recent_attempts(db_session, user_id, limit=5)
+    results = await learner.recent_results(db_session, user_id, limit=5)
     lines = [learner.summary_text(profile)]
-    if attempts:
+    if results:
         lines.append("\n🧾 <b>آخر الامتحانات</b>")
-        for attempt in attempts:
-            percent = round(attempt.score * 100 / attempt.total) if attempt.total else 0
-            mark = "✅" if percent >= 60 else "📝"
+        for result in results:
+            percent = round(result["score"] * 100 / result["total"]) if result["total"] else 0
+            mark = "✅" if result["passed"] else "📝"
+            topic = f" — {escape(result['topic'][:40])}" if result["topic"] else ""
             lines.append(
-                f"{mark} {attempt.score}/{attempt.total} — {percent}%"
+                f"{mark} {result['score']}/{result['total']} — {percent}%{topic}"
             )
     return "\n".join(lines)
+
+
+@router.message(Command("stats"))
+async def cmd_stats(message, db_user: User, db_session) -> None:
+    """اختصار نصي لشاشة «تحليلي» — نفس البيانات بلا تنقّل بالأزرار."""
+    await message.answer(
+        await analytics_text(db_session, db_user.id), parse_mode="HTML")
 
 
 @router.callback_query(F.data == "lrn:analytics")

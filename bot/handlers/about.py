@@ -118,15 +118,17 @@ async def cb_about_stats(callback: CallbackQuery, db_session) -> None:
 
 
 @router.callback_query(F.data == "about:health")
-async def cb_about_health(callback: CallbackQuery, db_session) -> None:
+async def cb_about_health(callback: CallbackQuery, db_user, db_session) -> None:
     from ..services.monitor import health_report
 
     report = await health_report(db_session)
     header = "🩺 <b>حالة النظام</b> — " + ("كل شيء يعمل ✅" if report.ok else "توجد ملاحظات ⚠️")
     builder = InlineKeyboardBuilder()
     builder.row(back_button("⬅️ حول البوت", "about:show"))
+    # التفاصيل (أحجام/طوابير) للمشرفين؛ الطالب يرى الخلاصة فقط
+    detail = "\n".join(report.lines)[:3500] if db_user is not None and db_user.is_staff() else ""
     await callback.message.edit_text(
-        header + "\n\n" + "\n".join(report.lines)[:3500],
+        header + ("\n\n" + detail if detail else ""),
         reply_markup=builder.as_markup(), parse_mode="HTML",
     )
     await callback.answer()

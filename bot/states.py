@@ -79,6 +79,12 @@ class EditFlow(StatesGroup):
     waiting_pick = State()
 
 
+class QaFlow(StatesGroup):
+    """سؤال مؤسَّس على محاضرة من المكتبة."""
+
+    waiting_question = State()
+
+
 class MaterialExplainFlow(StatesGroup):
     """شرح مادة: اختيار الملف ← الاختيارات ← البرومبت الحر ← الشرح."""
 

@@ -507,3 +507,23 @@ class LearningEvent(Base):
     is_correct: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class UserBookmark(Base):
+    """ملف حفظه طالب ليرجع له بسرعة — جدول جديد يُنشأ بـcreate_all."""
+
+    __tablename__ = "user_bookmarks"
+    __table_args__ = (
+        UniqueConstraint("user_id", "file_id", name="uq_user_bookmark"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    file_id: Mapped[int] = mapped_column(
+        ForeignKey("files.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )

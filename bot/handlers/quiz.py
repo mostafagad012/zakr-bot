@@ -7,7 +7,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from .. import texts
-from ..models import Quiz
+from ..models import Quiz, User
+from ..services import learner
 from ..services import quiz as quiz_service
 from ..states import QuizFlow
 from .helpers import back_button, escape, slice_page
@@ -93,7 +94,7 @@ async def _ask_question(message, quiz: Quiz, question, index: int, total: int) -
 
 
 @router.callback_query(F.data.startswith("quiz:ans:"), QuizFlow.answering)
-async def cb_quiz_answer(callback: CallbackQuery, db_session, state: FSMContext) -> None:
+async def cb_quiz_answer(callback: CallbackQuery, db_user: User, db_session, state: FSMContext) -> None:
     # نقرأ الإجابة من الـcallback ولا نثق برقم السؤال المرسل: الترتيب
     # المحفوظ في الحالة هو المصدر، فالسؤال لا يُقفز ولا يُكرَّر ولو ضغط
     # المستخدم زرًّا قديمًا من رسالة سابقة.
@@ -120,7 +121,17 @@ async def cb_quiz_answer(callback: CallbackQuery, db_session, state: FSMContext)
         return
 
     # انتهت الأسئلة — نصحّح
-    result = await quiz_service.submit_attempt(db_session, quiz, callback.from_user.id, answers)
+    # db_user.id (معرّف قاعدة البيانات) لا telegram_id — الخلط بينهما كان
+    # ينسب المحاولات لمستخدم غير موجود ويُفرغ «آخر الامتحانات».
+    result = await quiz_service.submit_attempt(db_session, quiz, db_user.id, answers)
+    await learner.record_quiz_result(
+        db_session, db_user.id, correct=result.correct, total=result.total,
+        topic=quiz.title[:120],
+    )
+    await learner.log_event(
+        db_session, db_user.id, "quiz_finish", topic=quiz.title[:120],
+        is_correct=result.passed, detail=f"{result.correct}/{result.total}",
+    )
     await db_session.commit()
     await state.clear()
 
@@ -154,14 +165,14 @@ async def cb_quiz_abort(callback: CallbackQuery, state: FSMContext) -> None:
 
 
 @router.callback_query(F.data.startswith("file:sum:"))
-async def cb_file_summary(callback: CallbackQuery, db_session) -> None:
+async def cb_file_summary(callback: CallbackQuery, db_user: User, db_session) -> None:
     """ملخص ملف مخزّن (يعتمد على النص المستخرج وقت الرفع)."""
     from ..services import summarizer
-    from ..services.files import get_file, get_indexed_text
+    from ..services.files import can_view_file, get_file, get_indexed_text
 
     file_id = int(callback.data.split(":")[-1])
     item = await get_file(db_session, file_id)
-    if item is None:
+    if not can_view_file(item, db_user):
         await callback.answer("الملف غير موجود", show_alert=True)
         return
 

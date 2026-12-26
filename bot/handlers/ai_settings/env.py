@@ -64,7 +64,7 @@ async def cb_usage(callback: CallbackQuery, db_user: User, db_session) -> None:
         await _deny(callback)
         return
     from ...config import settings as live
-    from ..services import settings_service
+    from ...services import settings_service
 
     limit = await settings_service.get_int(
         db_session, "ai_daily_limit", ai_usage.DEFAULT_DAILY_LIMIT)
@@ -88,7 +88,7 @@ async def cb_usage_week(callback: CallbackQuery, db_user: User, db_session) -> N
     if not can_manage_ai(db_user):
         await _deny(callback)
         return
-    from ..services import settings_service
+    from ...services import settings_service
 
     limit = await settings_service.get_int(
         db_session, "ai_daily_limit", ai_usage.DEFAULT_DAILY_LIMIT)

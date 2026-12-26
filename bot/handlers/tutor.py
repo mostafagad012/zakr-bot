@@ -142,6 +142,8 @@ async def on_topic(message: Message, db_user: User, db_session,
                    state: FSMContext) -> None:
     await state.clear()
     topic = (message.text or "").strip()
+    # آخر موضوع: يغذّي زر «اشرح بطريقة تانية» وامتحانًا مولّدًا في نفس الموضوع
+    await state.update_data(last_topic=topic[:300])
     if len(topic) < 2:
         await message.answer("⚠️ اكتب موضوعًا أوضح (كلمتان على الأقل).")
         return
@@ -177,23 +179,37 @@ async def on_topic(message: Message, db_user: User, db_session,
 
     builder = InlineKeyboardBuilder()
     builder.row(
-        InlineKeyboardButton(text="🔄 اشرح بطريقة تانية", callback_data=f"tut:retry:{topic[:60]}"),
+        InlineKeyboardButton(text="🔄 اشرح بطريقة تانية", callback_data="tut:retry"),
         InlineKeyboardButton(text="🎨 تغيير أسلوبي", callback_data="lrn:start"),
     )
     builder.row(back_button(callback_data="tut:explain"))
     await message.answer("تحب أعمل إيه كمان؟", reply_markup=builder.as_markup())
 
 
-@router.callback_query(F.data.startswith("tut:retry:"))
-async def cb_retry(callback: CallbackQuery, db_user: User, db_session) -> None:
-    """إعادة الشرح نفسه — الأسلوب الحالي قد يكون تغيّر."""
-    topic = callback.data.split(":", 2)[2][:300]
+@router.callback_query(F.data == "tut:retry")
+async def cb_retry(callback: CallbackQuery, db_user: User, db_session,
+                   state: FSMContext) -> None:
+    """إعادة الشرح نفسه — الأسلوب الحالي قد يكون تغيّر.
+
+    الموضوع يُقرأ من FSM لا من callback_data: نص عربي في الـcallback
+    قد يتجاوز حد تيليجرام (64 بايت) فيكسر الزر صامتًا.
+    """
+    topic = str((await state.get_data()).get("last_topic") or "")[:300]
     if not topic:
         await callback.answer("لا يوجد موضوع", show_alert=True)
+        return
+    allowed, _used, _limit = await ai_usage.check(db_session, db_user.id)
+    if not allowed:
+        await callback.message.answer(
+            await ai_usage.limit_message(db_session, db_user.id), parse_mode="HTML")
+        await callback.answer()
         return
     await callback.answer("🔄 جارٍ إعادة الشرح…")
     profile = await learner.get_profile(db_session, db_user.id)
     answer = await tutor.explain(topic, profile)
+    await ai_usage.record(db_session, db_user.id, "explain",
+                          ok=bool(answer.text), provider=ai.get_provider().key)
+    await db_session.commit()
     if not answer.text:
         await callback.message.answer(f"⚠️ {tutor._safe(answer.note)}", parse_mode="HTML")
         return

@@ -10,7 +10,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from .. import texts
 from ..models import User
-from ..services import catalog, files as files_service, search
+from ..services import bookmarks, catalog, files as files_service, search
 from ..services.files import human_size
 from .helpers import (
     back_button,
@@ -290,7 +290,7 @@ async def cb_category_files(callback: CallbackQuery, db_session) -> None:
 async def cb_file_view(callback: CallbackQuery, db_user: User, db_session) -> None:
     file_id = int(callback.data.split(":")[-1])
     item = await files_service.get_file(db_session, file_id)
-    if item is None:
+    if not files_service.can_view_file(item, db_user):
         await callback.answer("الملف غير موجود", show_alert=True)
         return
 
@@ -301,11 +301,17 @@ async def cb_file_view(callback: CallbackQuery, db_user: User, db_session) -> No
         builder.row(InlineKeyboardButton(text="🔗 فتح الرابط", url=item.external_url))
     if item.text_extracted:
         builder.row(InlineKeyboardButton(text="📝 ملخص الملف", callback_data=_cd(f"file:sum:{item.id}")))
+        builder.row(InlineKeyboardButton(text="❓ اسأل عن المحاضرة", callback_data=_cd(f"qa:ask:{item.id}")))
     if db_user is not None and db_user.is_staff():
         builder.row(InlineKeyboardButton(
             text="📌 إلغاء التثبيت" if item.is_pinned else "📌 تثبيت في الأعلى",
             callback_data=_cd(f"file:pin:{item.id}"),
         ))
+    saved = await bookmarks.is_bookmarked(db_session, db_user.id, item.id)
+    builder.row(InlineKeyboardButton(
+        text="⭐ إلغاء الحفظ" if saved else "⭐ احفظ في محفوظاتي",
+        callback_data=_cd(f"bm:tog:{item.id}"),
+    ))
     builder.row(back_button("⬅️ رجوع", _cd(f"subj:view:{item.subject_id}")))
 
     uploader_name = item.uploader.display_name if item.uploader else "—"
@@ -334,7 +340,7 @@ async def cb_file_download(callback: CallbackQuery, db_user: User, db_session, b
 
     file_id = int(callback.data.split(":")[-1])
     item = await files_service.get_file(db_session, file_id)
-    if item is None or not item.storage_message_id:
+    if not files_service.can_view_file(item, db_user) or not item.storage_message_id:
         await callback.answer("الملف غير متاح للتحميل", show_alert=True)
         return
 
@@ -385,3 +391,49 @@ async def cb_pin_file(callback: CallbackQuery, db_user: User, db_session) -> Non
     item.is_pinned = not item.is_pinned
     await db_session.commit()
     await callback.answer("📌 تم إلغاء التثبيت" if not item.is_pinned else "📌 تم التثبيت في الأعلى")
+
+
+# ------------------------------------------------------------------- المحفوظات
+@router.callback_query(F.data.startswith("bm:tog:"))
+async def cb_bookmark_toggle(callback: CallbackQuery, db_user: User, db_session) -> None:
+    file_id = int(callback.data.split(":")[-1])
+    item = await files_service.get_file(db_session, file_id)
+    if item is None:
+        await callback.answer("الملف غير موجود", show_alert=True)
+        return
+    saved = await bookmarks.toggle_bookmark(db_session, db_user.id, file_id)
+    await db_session.commit()
+    await callback.answer("⭐ اتحفظ في محفوظاتك" if saved else "اتشال من المحفوظات")
+    await cb_file_view(callback, db_user, db_session)
+
+
+@router.callback_query(F.data.startswith("bm:list:"))
+async def cb_bookmark_list(callback: CallbackQuery, db_user: User, db_session) -> None:
+    try:
+        page = int(callback.data.split(":")[-1])
+    except ValueError:
+        page = 0
+    items = await bookmarks.list_bookmarks(db_session, db_user.id)
+    page_items, total_pages = slice_page(items, page + 1)
+    builder = InlineKeyboardBuilder()
+    if not items:
+        builder.row(InlineKeyboardButton(
+            text="لا محفوظات بعد — احفظ ملفًا من شاشته", callback_data="noop:page"))
+    for item in page_items:
+        builder.row(InlineKeyboardButton(
+            text=f"⭐ {item.title[:38]}", callback_data=_cd(f"file:view:{item.id}")))
+    if total_pages > 1:
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton(text="⬅️", callback_data=_cd(f"bm:list:{page-1}")))
+        nav.append(InlineKeyboardButton(text=f"{page+1}/{total_pages}", callback_data="noop:page"))
+        if page + 1 < total_pages:
+            nav.append(InlineKeyboardButton(text="➡️", callback_data=_cd(f"bm:list:{page+1}")))
+        builder.row(*nav)
+    builder.row(back_button(callback_data="menu:main"))
+    await _edit(
+        callback,
+        texts.header("library", subtitle=f"⭐ محفوظاتي ({len(items)})"),
+        builder.as_markup(),
+    )
+    await callback.answer()

@@ -189,6 +189,21 @@ async def get_file(session: AsyncSession, file_id: int) -> FileItem | None:
     return await session.scalar(stmt)
 
 
+def can_view_file(item: FileItem | None, user) -> bool:
+    """الملف المنشور للجميع؛ غير المنشور لصاحبه والمشرفين فقط.
+
+    بدونه كان تخمين رقم ملف (IDs متسلسلة) يتجاوز المراجعة كلها:
+    ملف قيد الانتظار أو مرفوض أو محذوف يُحمَّل ويُقرأ نصه.
+    """
+    if item is None:
+        return False
+    if item.status == FileStatus.APPROVED.value:
+        return True
+    if user is None:
+        return False
+    return item.uploader_id == user.id or user.is_staff()
+
+
 async def files_by_category(
     session: AsyncSession,
     subject_id: int,
@@ -456,6 +471,12 @@ def normalize_url(raw: str | None) -> str:
     low = value.lower()
     if not (low.startswith("http://") or low.startswith("https://")):
         raise EditError("الرابط لازم يبدأ بـ http:// أو https://")
+    if any(ch.isspace() for ch in value) or "<" in value or ">" in value:
+        raise EditError("الرابط فيه مسافات أو رموز غير صالحة")
+    from urllib.parse import urlparse
+
+    if not urlparse(value).netloc:
+        raise EditError("الرابط ناقص — اكتبه كاملًا مع اسم الموقع")
     return value
 
 

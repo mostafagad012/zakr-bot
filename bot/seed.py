@@ -47,7 +47,12 @@ async def seed_defaults() -> None:
             if not exists:
                 s.add(Semester(name=name, sort_order=i))
 
-        for key, value in DEFAULT_SETTINGS.items():
+        # REQUIRE_REVIEW في .env يسبق الافتراضي عند أول تشغيل
+        from .config import settings as _settings
+
+        defaults = dict(DEFAULT_SETTINGS)
+        defaults["require_review"] = "true" if _settings.require_review else "false"
+        for key, value in defaults.items():
             exists = await s.scalar(select(BotSetting.key).where(BotSetting.key == key))
             if not exists:
                 s.add(BotSetting(key=key, value=value))

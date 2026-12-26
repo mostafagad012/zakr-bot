@@ -414,12 +414,18 @@ def _model() -> str:
     return (settings.ai_model or "").strip() or get_provider().default_model
 
 
-def _base_url() -> str:
-    """عنوان الـ API. المزوّد المخصّص/المحلي قد يحتاج `AI_BASE_URL` صريحًا."""
+def _base_url(provider=None) -> str:
+    """عنوان الـ API لمزوّد بعينه.
+
+    `AI_BASE_URL` يخصّ المزوّد النشط المعلن فقط: تطبيقه على أي مزوّد
+    صريح آخر كان يرسل مفتاحه إلى عنوان مخصّص لا يخصّه.
+    """
+    provider = provider or get_provider()
     custom = (settings.ai_base_url or "").strip().rstrip("/")
-    if custom:
+    active = (settings.ai_provider or "").strip().lower()
+    if custom and provider.key == active:
         return custom
-    return get_provider().base_url.rstrip("/")
+    return provider.base_url.rstrip("/")
 
 
 def reset_settings() -> None:
@@ -555,7 +561,7 @@ def _build_request(
             model = provider.default_model
         else:
             model = _model()
-    key_value = api_key if api_key is not None else _api_key()
+    key_value = api_key if api_key is not None else key_for(provider.key)
 
     if provider.api_style == "anthropic":
         # Anthropic: النظام بارامتر منفصل، والمخرجات في max_tokens إلزامي
@@ -569,7 +575,7 @@ def _build_request(
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
-        return f"{_base_url()}/messages", payload, headers
+        return f"{_base_url(provider)}/messages", payload, headers
 
     payload = {"model": model, "messages": messages}
     payload["max_completion_tokens"] = max_tokens
@@ -578,7 +584,7 @@ def _build_request(
         "Authorization": f"Bearer {key_value}",
         "Content-Type": "application/json",
     }
-    return f"{_base_url()}/chat/completions", payload, headers
+    return f"{_base_url(provider)}/chat/completions", payload, headers
 
 
 def _extract_content(payload: dict) -> str:

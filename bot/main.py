@@ -19,7 +19,7 @@ from .config import settings
 from .database import dispose_engine, ensure_schema, init_engine
 from .handlers import (
     about, admin, ai_settings, exam, explain_material, learner, library,
-    materials, quiz, search_handler, start, translate, tutor, upload,
+    materials, qa, quiz, search_handler, start, translate, tutor, upload,
 )
 from .middlewares import RateLimitMiddleware, UserMiddleware
 from .services import monitor, store
@@ -46,6 +46,7 @@ ROUTER_ORDER = [
     materials.router,  # إدارة مواد المستخدم (تعديل/حذف)
     ai_settings.router,  # اختيار مزوّد الذكاء الاصطناعي
     translate.router,
+    qa.router,        # اسأل عن المحاضرة (قبل النص الحر)
     library.router,   # معالجات التنقّل العامة
     search_handler.router,  # أخيرًا: النص الحر = بحث تلقائي
 ]
@@ -59,6 +60,7 @@ PUBLIC_COMMANDS = [
     BotCommand(command="help", description="المساعدة — طريقة الاستخدام"),
     BotCommand(command="about", description="حول البوت والمزايا والإحصائيات"),
     BotCommand(command="cancel", description="إلغاء الخطوة الجارية"),
+    BotCommand(command="stats", description="تحليلي — مستواي وآخر امتحاناتي"),
 ]
 OWNER_COMMANDS = PUBLIC_COMMANDS + [
     BotCommand(command="admin", description="لوحة الإدارة"),
@@ -175,7 +177,7 @@ async def startup(bot: Bot) -> None:
         await dispose_engine()
         init_engine(settings.database_url)
         await ensure_schema()
-    log.info("قاعدة البيانات جاهزة: %s", settings.database_url)
+    log.info("قاعدة البيانات جاهزة: %s", settings.database_url.split("://")[0] + "://***")
 
     store.init_telegram_backend(bot, settings.storage_channel)
     ok, message = await store.get_backend().healthcheck()

@@ -300,6 +300,10 @@ async def cb_new_dept(callback: CallbackQuery, db_user: User, state: FSMContext)
 
 @router.message(F.text, AdminFlow.waiting_department_name)
 async def on_dept_name(message: Message, db_user: User, db_session, state: FSMContext) -> None:
+    if not _staff(db_user):
+        await state.clear()
+        await message.answer("🔒 للمشرفين فقط.")
+        return
     await state.clear()
     name = (message.text or "").strip()
     dept = await catalog.get_or_create(db_session, Department, name[:120])
@@ -327,6 +331,10 @@ async def cb_new_subject(callback: CallbackQuery, db_user: User, state: FSMConte
 
 @router.message(F.text, AdminFlow.waiting_subject_name)
 async def on_subject_name(message: Message, db_user: User, db_session, state: FSMContext) -> None:
+    if not _staff(db_user):
+        await state.clear()
+        await message.answer("🔒 للمشرفين فقط.")
+        return
     data = await state.get_data()
     await state.clear()
     dept_id = data.get("department_id")
@@ -580,6 +588,10 @@ async def cb_new_quiz(callback: CallbackQuery, db_user: User, state: FSMContext)
 
 @router.message(F.text, AdminFlow.waiting_quiz_question)
 async def on_quiz_title(message: Message, db_user: User, db_session, state: FSMContext) -> None:
+    if not _staff(db_user):
+        await state.clear()
+        await message.answer("🔒 للمشرفين فقط.")
+        return
     data = await state.get_data()
     if "title" not in data:
         await state.update_data(title=(message.text or "").strip()[:180])
@@ -598,7 +610,11 @@ async def on_quiz_title(message: Message, db_user: User, db_session, state: FSMC
 
 
 @router.message(F.text, AdminFlow.waiting_quiz_options)
-async def on_quiz_options(message: Message, state: FSMContext) -> None:
+async def on_quiz_options(message: Message, db_user: User, state: FSMContext) -> None:
+    if not _staff(db_user):
+        await state.clear()
+        await message.answer("🔒 للمشرفين فقط.")
+        return
     options = [line.strip() for line in (message.text or "").splitlines() if line.strip()]
     if len(options) < 2:
         await message.answer("⚠️ اكتب خيارين على الأقل، كل خيار في سطر.")
@@ -609,7 +625,11 @@ async def on_quiz_options(message: Message, state: FSMContext) -> None:
 
 
 @router.message(F.text, AdminFlow.waiting_quiz_answer)
-async def on_quiz_answer(message: Message, state: FSMContext) -> None:
+async def on_quiz_answer(message: Message, db_user: User, state: FSMContext) -> None:
+    if not _staff(db_user):
+        await state.clear()
+        await message.answer("🔒 للمشرفين فقط.")
+        return
     data = await state.get_data()
     options = data.get("current_options") or []
     raw = (message.text or "").strip()
@@ -698,11 +718,15 @@ async def cb_broadcast_start(callback: CallbackQuery, db_user: User, state: FSMC
 
 @router.message(F.text, AdminFlow.waiting_setting_value)
 async def on_setting_value(message: Message, db_user: User, db_session, state: FSMContext) -> None:
+    if not _admin(db_user):
+        await state.clear()
+        await message.answer("🔒 للأدمن والمالك فقط.")
+        return
     data = await state.get_data()
     purpose = data.get("purpose")
 
     if purpose == "broadcast":
-        await state.update_data(broadcast_text=(message.text or "")[:4000])
+        await state.update_data(broadcast_text=(message.text or "")[:3400])
         builder = InlineKeyboardBuilder()
         builder.row(
             InlineKeyboardButton(text="👥 الجميع", callback_data="adm:bc:all"),
@@ -745,6 +769,9 @@ async def cb_broadcast_send(callback: CallbackQuery, db_user: User, db_session, 
         return
 
     target = callback.data.split(":")[-1]
+    if target not in ("all", "staff", "cancel"):
+        await callback.answer("هدف غير معروف", show_alert=True)
+        return
     data = await state.get_data()
     await state.clear()
 
@@ -775,6 +802,20 @@ async def cb_broadcast_send(callback: CallbackQuery, db_user: User, db_session, 
                 parse_mode="HTML")
             sent += 1
         except Exception as exc:
+            # حدّ فيضان تيليجرام: انتظر المدة المطلوبة وأعد المحاولة مرة
+            retry_after = getattr(exc, "retry_after", None)
+            if retry_after:
+                import asyncio as _asyncio
+
+                await _asyncio.sleep(min(float(retry_after), 60))
+                try:
+                    await callback.message.bot.send_message(
+                        telegram_id, f"📢 <b>إعلان</b>\n\n{escape(text)}",
+                        parse_mode="HTML")
+                    sent += 1
+                    continue
+                except Exception:
+                    pass
             failed += 1
             log.debug("فشل إرسال الإعلان إلى %s: %s", telegram_id, exc)
 
